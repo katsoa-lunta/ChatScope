@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chatscope"
+version = "0.1.0"
+description = "ChatScope：聊天记录语义搜索（单机自用的本地工具）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+# 真实语义模型增强路径：fastembed（ONNX Runtime，纯 CPU）+ sqlite-vec。
+# 默认安装是纯标准库实现（哈希 embedding + sqlite3 全量扫描），零依赖、可离线。
+fast = ["fastembed>=0.3", "sqlite-vec>=0.1"]
+dev = ["ruff>=0.6"]
+
+[project.scripts]
+chatscope = "chatscope.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["chatscope*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# 测试护栏 _bootstrap 必须最先执行（建隔离目录 + 禁网补丁），import 顺序是有意为之
+"tests/test_*.py" = ["E402", "I001"]

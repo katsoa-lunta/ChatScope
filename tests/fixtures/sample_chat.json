@@ -1,0 +1,19 @@
+{
+  "conversation": {"id": "g-sample", "name": "摸鱼群"},
+  "messages": [
+    {"id": "s01", "sender": "小明", "timestamp": 1718000000, "text": "早上好，今天又是摸鱼的一天"},
+    {"id": "s02", "sender": "小红", "timestamp": 1718000060, "text": "楼下的奶茶店新开业，第二杯半价"},
+    {"id": "s03", "sender": "小明", "timestamp": 1718000120, "text": "冲，我要芋泥波波奶茶"},
+    {"id": "s04", "sender": "阿伟", "timestamp": 1718000180, "text": "带我一个，三分糖去冰"},
+    {"id": "s05", "sender": "小红", "timestamp": 1718000240, "text": "好，下午茶就这么定了"},
+    {"id": "s06", "sender": "老王", "timestamp": 1718000300, "text": "你们悠着点，老板今天在办公室转悠"},
+    {"id": "s07", "sender": "小明", "timestamp": 1718000360, "text": "收到收到，低调摸鱼"},
+    {"id": "s08", "sender": "小红", "timestamp": 1718004200, "text": "晚上八点开黑吗，峡谷见"},
+    {"id": "s09", "sender": "阿伟", "timestamp": 1718004260, "text": "来，我打野"},
+    {"id": "s10", "sender": "小明", "timestamp": 1718004320, "text": "我辅助，别嫌弃就行"},
+    {"id": "s11", "sender": "丽丽", "timestamp": 1718004380, "text": "带我一个，昨晚排位连跪三把要赢回来"},
+    {"id": "s12", "sender": "老王", "timestamp": 1718004440, "text": "年轻人精力真好，我先去健身了"},
+    {"id": "s13", "sender": "丽丽", "timestamp": 1718004500, "text": "王哥健身房年卡是不是打折了"},
+    {"id": "s14", "sender": "老王", "timestamp": 1718004560, "text": "对，三人拼团八折，你们要不要一起"}
+  ]
+}

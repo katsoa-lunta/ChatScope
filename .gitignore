@@ -1,0 +1,22 @@
+# ---- ChatScope 隐私红线：语料衍生物一律不入库 ----
+index/
+*.db
+*.db-journal
+*.db-wal
+*.vec
+logs/
+.env
+.env.*
+data/
+fake_export.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/

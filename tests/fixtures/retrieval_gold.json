@@ -1,0 +1,56 @@
+{
+  "description": "编造语料 + 人工标注的检索答案集（Recall@10 质量门禁）。改动 chunking/embedding/召回/rerank 任一环节，本文件测得的指标不得下降。话题内消息间隔 300s，话题间隔 3300s（大于默认时间窗 1800s），保证每个话题独立成块。",
+  "chunk_config": {"time_window_seconds": 1800, "max_messages": 20},
+  "baseline_recall_at10": 1.0,
+  "conversation": {"id": "g-gold", "name": "摸鱼群"},
+  "messages": [
+    {"id": "m101", "sender": "小明", "timestamp": 1718000000, "text": "公司楼下新开的奶茶店，珍珠奶茶超好喝"},
+    {"id": "m102", "sender": "小红", "timestamp": 1718000300, "text": "我昨天喝了那家的芋泥波波奶茶，绝了"},
+    {"id": "m103", "sender": "阿伟", "timestamp": 1718000600, "text": "下午茶要不要一起点奶茶，我请"},
+
+    {"id": "m111", "sender": "小红", "timestamp": 1718003900, "text": "周六天气不错，要不要去爬山"},
+    {"id": "m112", "sender": "老王", "timestamp": 1718004200, "text": "爬山的话走西山那条线，风景好"},
+    {"id": "m113", "sender": "小明", "timestamp": 1718004500, "text": "我登山杖都买好了，就等周末爬山"},
+
+    {"id": "m121", "sender": "阿伟", "timestamp": 1718007800, "text": "今晚八点开黑，峡谷见"},
+    {"id": "m122", "sender": "丽丽", "timestamp": 1718008100, "text": "昨晚排位连跪三把，心态崩了"},
+    {"id": "m123", "sender": "小明", "timestamp": 1718008400, "text": "新出的那个游戏你们玩了吗，画质不错"},
+
+    {"id": "m131", "sender": "小红", "timestamp": 1718011700, "text": "老板又让我加班改方案，烦死了"},
+    {"id": "m132", "sender": "阿伟", "timestamp": 1718012000, "text": "连续加班一周，感觉要猝死了"},
+    {"id": "m133", "sender": "丽丽", "timestamp": 1718012300, "text": "加班费到现在还没发，离谱"},
+
+    {"id": "m141", "sender": "丽丽", "timestamp": 1718015600, "text": "我家猫今天把沙发抓烂了，拆家小能手"},
+    {"id": "m142", "sender": "小红", "timestamp": 1718015900, "text": "猫咪又吐毛球了，要不要带去医院看看"},
+    {"id": "m143", "sender": "老王", "timestamp": 1718016200, "text": "给猫买了新猫爬架，它理都不理"},
+
+    {"id": "m151", "sender": "小明", "timestamp": 1718019500, "text": "中午吃什么，点外卖吗"},
+    {"id": "m152", "sender": "阿伟", "timestamp": 1718019800, "text": "那家黄焖鸡外卖又涨价了"},
+    {"id": "m153", "sender": "丽丽", "timestamp": 1718020100, "text": "外卖超时半小时，骑手说雨太大"},
+
+    {"id": "m161", "sender": "老王", "timestamp": 1718023400, "text": "健身房年卡打折，要不要一起办"},
+    {"id": "m162", "sender": "阿伟", "timestamp": 1718023700, "text": "我练了三个月卧推，终于能上六十公斤了"},
+    {"id": "m163", "sender": "小红", "timestamp": 1718024000, "text": "下班后去健身，有人拼私教课吗"},
+
+    {"id": "m171", "sender": "丽丽", "timestamp": 1718027300, "text": "最近上映的科幻片口碑炸裂"},
+    {"id": "m172", "sender": "小明", "timestamp": 1718027600, "text": "周末看电影吗，新出的那部悬疑片不错"},
+    {"id": "m173", "sender": "老王", "timestamp": 1718027900, "text": "电影票越来越贵了，看不起了"},
+
+    {"id": "m181", "sender": "小红", "timestamp": 1718031200, "text": "哈哈哈"},
+    {"id": "m182", "sender": "阿伟", "timestamp": 1718031500, "text": "在忙，回头聊"},
+    {"id": "m183", "sender": "小明", "timestamp": 1718031800, "text": "收到"},
+    {"id": "m184", "sender": "丽丽", "timestamp": 1718032100, "text": "好的好的"},
+    {"id": "m185", "sender": "老王", "timestamp": 1718032400, "text": "明天见"},
+    {"id": "m186", "sender": "小红", "timestamp": 1718032700, "text": "下班了，撤了"}
+  ],
+  "queries": [
+    {"id": "q1", "query": "哪家奶茶好喝", "relevant_message_ids": ["m101", "m102", "m103"]},
+    {"id": "q2", "query": "周末一起去爬山", "relevant_message_ids": ["m111", "m112", "m113"]},
+    {"id": "q3", "query": "晚上开黑打游戏", "relevant_message_ids": ["m121", "m122", "m123"]},
+    {"id": "q4", "query": "加班太累老板又催", "relevant_message_ids": ["m131", "m132", "m133"]},
+    {"id": "q5", "query": "猫咪拆家怎么办", "relevant_message_ids": ["m141", "m142", "m143"]},
+    {"id": "q6", "query": "中午外卖吃什么", "relevant_message_ids": ["m151", "m152", "m153"]},
+    {"id": "q7", "query": "健身卡要不要办", "relevant_message_ids": ["m161", "m162", "m163"]},
+    {"id": "q8", "query": "最近上映的电影", "relevant_message_ids": ["m171", "m172", "m173"]}
+  ]
+}
