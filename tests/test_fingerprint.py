@@ -8,12 +8,21 @@ import unittest
 from pathlib import Path
 
 from chatscope.chunking import ChunkConfig, chunk_messages
-from chatscope.embedding import HashingEmbedder
+from chatscope.embedding import DEFAULT_FASTEMBED_MODEL, HashingEmbedder
 from chatscope.errors import IndexFingerprintMismatch
 from chatscope.parser import load_export
 from chatscope.store import META_FILE, IndexStore, compute_fingerprint
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_chat.json"
+
+
+class FastembedIdentityEmbedder(HashingEmbedder):
+    """只替换指纹身份的离线替身；真实模型适配逻辑由 test_embedding 覆盖。"""
+
+    name = f"fastembed:{DEFAULT_FASTEMBED_MODEL}"
+
+    def __init__(self):
+        super().__init__(dim=512)
 
 
 class TestFingerprint(unittest.TestCase):
@@ -51,6 +60,27 @@ class TestFingerprint(unittest.TestCase):
             # meta 里落盘的是 dim=384，换 dim=512 的 embedder 打开必须报错
             with self.assertRaises(IndexFingerprintMismatch):
                 IndexStore.open(index_dir, HashingEmbedder(dim=512))
+
+    def test_hashing_and_fastembed_indexes_reject_each_other(self):
+        chunks = chunk_messages(load_export(FIXTURE), ChunkConfig())
+        with tempfile.TemporaryDirectory() as tmp:
+            hashing_dir = Path(tmp) / "hashing"
+            fastembed_dir = Path(tmp) / "fastembed"
+            hashing = HashingEmbedder()
+            fastembed = FastembedIdentityEmbedder()
+
+            for index_dir, embedder in ((hashing_dir, hashing), (fastembed_dir, fastembed)):
+                with IndexStore.create(index_dir, embedder, ChunkConfig()) as store:
+                    store.add_chunks(chunks, embedder.embed([c.text for c in chunks]))
+
+            with IndexStore.open(fastembed_dir, fastembed) as store:
+                self.assertEqual(store.meta["embedder"]["name"], fastembed.name)
+                self.assertEqual(store.meta["embedder"]["dim"], 512)
+
+            with self.assertRaisesRegex(IndexFingerprintMismatch, "不要混用"):
+                IndexStore.open(fastembed_dir, hashing)
+            with self.assertRaisesRegex(IndexFingerprintMismatch, "不要混用"):
+                IndexStore.open(hashing_dir, fastembed)
 
     def test_tampered_meta_model_name_raises(self):
         embedder = HashingEmbedder()

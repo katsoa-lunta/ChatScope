@@ -13,8 +13,9 @@ pip install -e ".[dev]"
 
 - 最低支持 Python 3.10（开发机用的是 3.14，CI 跑 3.10 / 3.12 / 3.13）。
 - 默认安装是纯标准库路径：哈希 embedding（384 维）+ sqlite3 向量存储。
-- 想要真实语义模型：`pip install -e ".[fast]"`（fastembed + sqlite-vec，
-  模型权重缓存在 `~/.cache/chatscope/models/`，不进仓库）。注意：换 embedding
+- 想要真实语义模型：`pip install -e ".[fast]"`（fastembed + sqlite-vec）。
+  默认模型是 `BAAI/bge-small-zh-v1.5`（512 维，ONNX Runtime 纯 CPU 推理），
+  模型权重缓存在 `~/.cache/chatscope/models/`，不进仓库。注意：换 embedding
   路径 = 换索引指纹，旧索引需重建（见下文"索引指纹"）。
 
 ## 导出格式
@@ -46,11 +47,33 @@ chatscope query "周末一起去爬山的那次" --top-k 5
 python -m chatscope.web --port 8765
 ```
 
+### 使用 fastembed 真实语义向量
+
+先安装可选依赖：`pip install -e ".[fast]"`。建索引和查询必须选择同一个 embedder：
+
+```bash
+# 用中文语义模型建索引；也可以继续传 --time-window / --max-messages / --rebuild
+chatscope --embedder fastembed build --export 导出A.json
+
+# 查询同一个 fastembed 索引
+chatscope --embedder fastembed query "晚上组队玩游戏" --top-k 5
+
+# Web 查询 fastembed 索引
+python -m chatscope.web --embedder fastembed --port 8765
+```
+
+不传 `--embedder` 时仍使用 `hashing`，不需要安装可选依赖，也不会访问网络。
+fastembed 首次真正计算向量时会联网下载模型到 `~/.cache/chatscope/models/`，之后可离线
+使用；如果 Hugging Face 直连受限，可设置 `HF_ENDPOINT=https://hf-mirror.com` 后重试。
+模型下载只获取权重，聊天语料和查询文本都在本机推理，不会随下载请求上传。
+
 ## 隐私说明（与实现一致）
 
-- **不出本机**：默认实现不发起任何网络请求；测试护栏（`tests/_bootstrap.py`）
-  默认无条件禁止一切真实网络调用，即使环境里配了 Key。确需联网评测要显式设
-  `CHATSCOPE_TESTS_ALLOW_NETWORK=1`。
+- **语料不出本机**：默认 hashing 实现不发起任何网络请求；fastembed 首次使用会联网
+  下载模型，这是明确的联网行为，但只下载模型权重，聊天语料与查询文本仍只在本机处理，
+  不上传到模型服务。测试护栏（`tests/_bootstrap.py`）默认无条件禁止一切真实网络调用，
+  即使环境里配了 Key。真实 fastembed 集成测试也必须显式设
+  `CHATSCOPE_TESTS_ALLOW_NETWORK=1` 才会运行，否则跳过。
 - **索引视同语料**：embedding 可以部分反推原文片段，`index/`、`*.db`、`*.vec`、
   `logs/`、`.env` 均已被 `.gitignore` 覆盖，视同语料衍生物，一律不入库。
 - **日志脱敏**：日志里只保留语料的长度与哈希指纹（`chatscope/logredact.py`），
@@ -60,8 +83,10 @@ python -m chatscope.web --port 8765
 ## 索引指纹与格式版本
 
 embedding 模型名、向量维度、chunking 参数共同构成索引指纹（`index.meta` 的
-`index_fingerprint`），另有 `INDEX_FORMAT_VERSION` 标记存储格式。任一变化都必须
-重建索引：旧索引**明确报错**，绝不静默兼容——静默给出错误答案比报错糟糕得多。
+`index_fingerprint`），另有 `INDEX_FORMAT_VERSION` 标记存储格式。fastembed 指纹使用
+完整模型 ID（如 `fastembed:BAAI/bge-small-zh-v1.5`）及 fastembed 模型清单中的真实维度，
+与 hashing 索引互不兼容、互不污染。用不匹配的 embedder 打开索引会**明确报错**；
+如需切换，请加 `--rebuild` 重建，绝不静默兼容——静默给出错误答案比报错糟糕得多。
 
 ## 检索管线
 

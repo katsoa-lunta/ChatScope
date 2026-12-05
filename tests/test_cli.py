@@ -5,8 +5,10 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from chatscope.cli import main
+from chatscope.cli import build_parser, main
+from chatscope.embedding import HashingEmbedder
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_chat.json"
 
@@ -58,6 +60,27 @@ class TestCli(unittest.TestCase):
         # 空白查询没有命中，但不算错误
         self.assertEqual(code, 1)
         self.assertIn("没有命中", out)
+
+    def test_embedder_defaults_to_hashing(self):
+        args = build_parser().parse_args(["build", "--export", str(FIXTURE)])
+        self.assertEqual(args.embedder, "hashing")
+
+    def test_fastembed_selection_reaches_factory_without_loading_model(self):
+        # 用确定性的哈希替身隔离模型下载，只验证 CLI 的选择确实传入工厂。
+        with patch("chatscope.cli.create_embedder", return_value=HashingEmbedder()) as factory:
+            code, _, _ = self._run(
+                [
+                    "--data-dir",
+                    self.data_dir,
+                    "--embedder",
+                    "fastembed",
+                    "build",
+                    "--export",
+                    str(FIXTURE),
+                ]
+            )
+        self.assertEqual(code, 0)
+        factory.assert_called_once_with("fastembed", dim=384)
 
 
 if __name__ == "__main__":

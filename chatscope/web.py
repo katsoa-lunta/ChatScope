@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import argparse
 import html
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .embedding import HashingEmbedder
+from .embedding import HashingEmbedder, create_embedder
 from .errors import ChatScopeError
 from .retrieval import search
 from .store import IndexStore
@@ -63,7 +65,11 @@ def _render_results(hits: list[dict]) -> str:
     return "".join(blocks)
 
 
-def make_handler(index_dir):
+def make_handler(index_dir, embedder=None):
+    # 复用同一个实例，fastembed 的 ONNX 会话只需在首次查询时加载一次。
+    if embedder is None:
+        embedder = HashingEmbedder()
+
     class Handler(BaseHTTPRequestHandler):
         def _send(self, body: str, status: int = 200) -> None:
             payload = body.encode("utf-8")
@@ -83,7 +89,6 @@ def make_handler(index_dir):
                 if not query:
                     self._send(_PAGE.format(q="", results="<p>请输入查询。</p>"))
                     return
-                embedder = HashingEmbedder()
                 try:
                     with IndexStore.open(index_dir, embedder) as store:
                         hits = search(store, embedder, query, top_k=10)
@@ -100,16 +105,30 @@ def make_handler(index_dir):
     return Handler
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ChatScope 本地 Web 界面（仅 127.0.0.1）")
     parser.add_argument("--data-dir", default=None, help="数据目录，默认 ./data")
     parser.add_argument("--port", type=int, default=8765)
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--embedder",
+        choices=("hashing", "fastembed"),
+        default="hashing",
+        help="查询所用 embedding，必须与建索引时一致（默认 hashing）",
+    )
+    parser.add_argument("--dim", type=int, default=384, help="哈希 embedding 维度（默认 384）")
+    return parser
 
-    from pathlib import Path
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        embedder = create_embedder(args.embedder, dim=args.dim)
+    except ChatScopeError as exc:
+        print(f"出错：{exc}", file=sys.stderr)
+        return 2
 
     index_dir = Path(args.data_dir or "data") / "index"
-    server = HTTPServer(("127.0.0.1", args.port), make_handler(index_dir))
+    server = HTTPServer(("127.0.0.1", args.port), make_handler(index_dir, embedder))
     print(f"已启动：http://127.0.0.1:{args.port} （仅本机访问，Ctrl+C 停止）")
     try:
         server.serve_forever()

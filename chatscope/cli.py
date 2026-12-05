@@ -2,6 +2,7 @@
 
     python -m chatscope.cli build --export 导出.json [--export 另一个.json]
     python -m chatscope.cli query "周末爬山" --top-k 5
+    python -m chatscope.cli --embedder fastembed build --export 导出.json
 
 数据目录优先级：--data-dir > 环境变量 CHATSCOPE_DATA_DIR > ./data
 """
@@ -15,7 +16,7 @@ import time
 from pathlib import Path
 
 from .chunking import ChunkConfig, chunk_messages
-from .embedding import HashingEmbedder
+from .embedding import create_embedder
 from .errors import ChatScopeError
 from .logredact import get_logger, redact
 from .parser import load_export
@@ -44,7 +45,7 @@ def cmd_build(args) -> int:
         time_window_seconds=args.time_window,
         max_messages=args.max_messages,
     )
-    embedder = HashingEmbedder(dim=args.dim)
+    embedder = create_embedder(args.embedder, dim=args.dim)
 
     messages = []
     for export_path in args.export:
@@ -66,7 +67,7 @@ def cmd_build(args) -> int:
 
 
 def cmd_query(args) -> int:
-    embedder = HashingEmbedder(dim=args.dim)
+    embedder = create_embedder(args.embedder, dim=args.dim)
     try:
         with IndexStore.open(_index_dir(args), embedder) as store:
             hits = search(store, embedder, args.query, top_k=args.top_k, rerank=not args.no_rerank)
@@ -90,6 +91,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="ChatScope：聊天记录语义搜索（单机自用，语料不出本机）",
     )
     parser.add_argument("--data-dir", help="数据目录（默认读 CHATSCOPE_DATA_DIR，否则 ./data）")
+    parser.add_argument(
+        "--embedder",
+        choices=("hashing", "fastembed"),
+        default="hashing",
+        help="embedding 实现（默认 hashing，离线零依赖；fastembed 需安装 .[fast]）",
+    )
     parser.add_argument("--dim", type=int, default=384, help="哈希 embedding 维度（默认 384）")
     sub = parser.add_subparsers(dest="command", required=True)
 
