@@ -1,124 +1,201 @@
-# ChatScope · 聊天记录语义搜索
+**English** | [简体中文](README.zh-CN.md)
 
-把导出的聊天记录建成本地语义索引，用自然语言搜索。**单机自用工具：embedding 在本机
-推理，索引在本机磁盘，语料不出本机**——默认实现零第三方依赖、零网络调用；可选的
-fastembed 增强路径也只在首次运行时把模型下载到本机缓存，之后完全离线。
+# ChatScope
 
-## 安装
+> **Local-first semantic search for your chat exports — your data never leaves your machine.**
+
+[![Python >=3.10](https://img.shields.io/badge/python-%3E%3D3.10-3776AB)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Local-first](https://img.shields.io/badge/local--first-privacy-0a7d64)
+
+ChatScope turns exported chat history into a private, searchable local index. Ask natural-language
+questions, retrieve the original messages, and inspect everything on your own machine. The default
+path uses only the Python standard library; optional FastEmbed support adds real semantic vectors
+with local ONNX CPU inference.
+
+## Part of the Local Privacy Toolbox
+
+| Project | What it does |
+| --- | --- |
+| [ChatScope](https://github.com/katsoa-lunta/ChatScope) | Semantic search for chat exports |
+| [VoiceTrail](https://github.com/katsoa-lunta/VoiceTrail) | Local voice-message transcription & analysis |
+| [MineDB](https://github.com/katsoa-lunta/MineDB) | Personal data warehouse with Text2SQL |
+| [GroupGraph](https://github.com/katsoa-lunta/GroupGraph) | Group-chat social graph analysis |
+| [PhotoNest](https://github.com/katsoa-lunta/PhotoNest) | Local smart photo album |
+| [MiniMe](https://github.com/katsoa-lunta/MiniMe) | Fine-tune a digital twin of your texting style |
+
+![Real ChatScope FastEmbed queries against synthetic Chinese chat messages](docs/demo.png)
+
+*Real FastEmbed CLI results on the bundled synthetic fixture: English queries find semantically
+related Chinese messages, even without literal keyword overlap. Reproduce the image with
+`python -m tools.make_demo_image` (requires the optional FastEmbed dependencies and Pillow).*
+
+## Features
+
+- **Local-first and private:** embeddings, indexes, queries, and results stay on your machine.
+- **Two embedding paths:** a deterministic, zero-dependency hashing baseline for lexical retrieval,
+  or real semantic embeddings through [FastEmbed](https://github.com/qdrant/fastembed).
+- **Real semantic search:** the default `BAAI/bge-small-zh-v1.5` model produces 512-dimensional
+  vectors and runs locally on CPU through ONNX Runtime.
+- **Simple local storage:** chat chunks and vectors live in SQLite; no server, Docker, or cloud account.
+- **Context-aware chunking:** split conversations by time window and maximum message count, then
+  return complete source messages with every hit.
+- **Hybrid ranking:** cosine-similarity recall followed by a keyword-overlap reranker.
+- **A minimal local Web UI:** binds only to `127.0.0.1`.
+- **Fail-closed index compatibility:** model, dimension, and chunking fingerprints prevent silently
+  querying an index with the wrong embedder.
+- **Privacy guardrails in tests:** real network calls are blocked by default, and logs redact message
+  content.
+
+## Quick start
+
+ChatScope requires **Python 3.10+**. Clone the repository and install it in a virtual environment:
 
 ```bash
-python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+git clone https://github.com/katsoa-lunta/ChatScope.git
+cd ChatScope
+python -m venv .venv
+source .venv/bin/activate             # Windows: .venv\Scripts\activate
+pip install -e .
 ```
 
-- 最低支持 Python 3.10（开发机用的是 3.14，CI 跑 3.10 / 3.12 / 3.13）。
-- 默认安装是纯标准库路径：哈希 embedding（384 维）+ sqlite3 向量存储。
-- 想要真实语义模型：`pip install -e ".[fast]"`（fastembed + sqlite-vec）。
-  默认模型是 `BAAI/bge-small-zh-v1.5`（512 维，ONNX Runtime 纯 CPU 推理），
-  模型权重缓存在 `~/.cache/chatscope/models/`，不进仓库。注意：换 embedding
-  路径 = 换索引指纹，旧索引需重建（见下文"索引指纹"）。
+Build an index from one or more JSON exports, then query it:
 
-## 导出格式
+```bash
+chatscope build --export export-a.json --export export-b.json
+chatscope query "that weekend hiking trip" --top-k 5
+```
 
-一个 JSON 文件对应一个会话：
+The equivalent module invocation is `python -m chatscope.cli ...`. By default, ChatScope stores its
+index under `./data`. Override that with `--data-dir /path/to/data` or the `CHATSCOPE_DATA_DIR`
+environment variable.
+
+To use the local Web UI:
+
+```bash
+python -m chatscope.web --port 8765
+# Open http://127.0.0.1:8765
+```
+
+## Real semantic vectors with FastEmbed
+
+The default `hashing` embedder is an offline, standard-library lexical baseline—not a neural semantic
+model. Install the optional dependencies to enable real semantic retrieval:
+
+```bash
+pip install -e ".[fast]"
+
+# Build with FastEmbed; --time-window / --max-messages / --rebuild are also supported.
+chatscope --embedder fastembed build --export export-a.json
+
+# Query the same FastEmbed index.
+chatscope --embedder fastembed query "looking for teammates tonight" --top-k 5
+
+# Or use FastEmbed through the local Web UI.
+python -m chatscope.web --embedder fastembed --port 8765
+```
+
+Build and query **must use the same embedder**. Switching embedding paths changes the index
+fingerprint, so rebuild an existing index explicitly with `--rebuild`.
+
+FastEmbed downloads `BAAI/bge-small-zh-v1.5` the first time it computes vectors. Model weights are
+cached under `~/.cache/chatscope/models/` and can be used offline afterwards. If direct Hugging Face
+access is restricted, set `HF_ENDPOINT=https://hf-mirror.com` and retry. The download fetches model
+weights only; chat text and queries are never sent to a model service.
+
+## Export format
+
+Each JSON file represents one conversation:
 
 ```json
 {
-  "conversation": {"id": "g1", "name": "摸鱼群"},
+  "conversation": {"id": "g1", "name": "Weekend crew"},
   "messages": [
-    {"id": "m1", "sender": "小明", "timestamp": 1718000000, "text": "晚上开黑吗"}
+    {"id": "m1", "sender": "Alex", "timestamp": 1718000000, "text": "Hike this weekend?"}
   ]
 }
 ```
 
-`timestamp` 为 Unix 秒级时间戳；消息无需预先排序。多会话就传多个文件。
+`timestamp` is a Unix timestamp in seconds. Messages do not need to be sorted in advance. Pass
+multiple `--export` arguments to index several conversations.
 
-## 使用
+## Privacy design
 
-```bash
-# 建索引（数据目录可用 --data-dir 或环境变量 CHATSCOPE_DATA_DIR 指定，默认 ./data）
-chatscope build --export 导出A.json --export 导出B.json
-# 等价：python -m chatscope.cli build --export 导出A.json
+- **Your corpus stays local.** The default hashing implementation makes no network requests.
+  FastEmbed's explicitly documented first-run model download retrieves weights only; inference on
+  both messages and queries happens locally.
+- **Network-disabled tests:** `tests/_bootstrap.py` blocks real network calls by default, even when
+  API keys are present. The real FastEmbed integration test runs only after explicitly setting
+  `CHATSCOPE_TESTS_ALLOW_NETWORK=1`; otherwise it is skipped.
+- **Treat indexes as sensitive data.** Embeddings may reveal fragments of source text. `index/`,
+  `*.db`, `*.vec`, `logs/`, and `.env` are covered by `.gitignore` and must never be committed.
+- **Redacted logs:** logs retain corpus lengths and hash fingerprints rather than raw message text
+  (`chatscope/logredact.py`). Original messages appear only in your own query results.
+- **Loopback-only Web UI:** the interface has no authentication and intentionally binds to
+  `127.0.0.1`. Do not expose it to a network.
 
-# 查询
-chatscope query "周末一起去爬山的那次" --top-k 5
+## Index fingerprints and format versions
 
-# 本地 Web 界面（只绑定 127.0.0.1，不对外暴露）
-python -m chatscope.web --port 8765
-```
+The embedding model name, vector dimensions, and chunking parameters form the `index_fingerprint`
+stored in `index.meta`; `INDEX_FORMAT_VERSION` separately tracks the storage format. Hashing and
+FastEmbed indexes are deliberately incompatible. Opening an index with a mismatched embedder raises
+a clear error instead of silently returning unreliable results. Use `--rebuild` when switching.
 
-### 使用 fastembed 真实语义向量
+## Retrieval pipeline
 
-先安装可选依赖：`pip install -e ".[fast]"`。建索引和查询必须选择同一个 embedder：
+1. **Recall:** compute cosine similarity between the query and all chunk vectors; keep `top-k × 4`.
+2. **Rerank:** add keyword-overlap scoring with a weight of `0.15`, then keep the final top-k.
+3. **Display context:** return each hit with its complete source messages, senders, and timestamps.
 
-```bash
-# 用中文语义模型建索引；也可以继续传 --time-window / --max-messages / --rebuild
-chatscope --embedder fastembed build --export 导出A.json
-
-# 查询同一个 fastembed 索引
-chatscope --embedder fastembed query "晚上组队玩游戏" --top-k 5
-
-# Web 查询 fastembed 索引
-python -m chatscope.web --embedder fastembed --port 8765
-```
-
-不传 `--embedder` 时仍使用 `hashing`，不需要安装可选依赖，也不会访问网络。
-fastembed 首次真正计算向量时会联网下载模型到 `~/.cache/chatscope/models/`，之后可离线
-使用；如果 Hugging Face 直连受限，可设置 `HF_ENDPOINT=https://hf-mirror.com` 后重试。
-模型下载只获取权重，聊天语料和查询文本都在本机推理，不会随下载请求上传。
-
-## 隐私说明（与实现一致）
-
-- **语料不出本机**：默认 hashing 实现不发起任何网络请求；fastembed 首次使用会联网
-  下载模型，这是明确的联网行为，但只下载模型权重，聊天语料与查询文本仍只在本机处理，
-  不上传到模型服务。测试护栏（`tests/_bootstrap.py`）默认无条件禁止一切真实网络调用，
-  即使环境里配了 Key。真实 fastembed 集成测试也必须显式设
-  `CHATSCOPE_TESTS_ALLOW_NETWORK=1` 才会运行，否则跳过。
-- **索引视同语料**：embedding 可以部分反推原文片段，`index/`、`*.db`、`*.vec`、
-  `logs/`、`.env` 均已被 `.gitignore` 覆盖，视同语料衍生物，一律不入库。
-- **日志脱敏**：日志里只保留语料的长度与哈希指纹（`chatscope/logredact.py`），
-  不落原文；原文只出现在你自己终端的查询结果里。
-- **Web 界面**只绑定回环地址 127.0.0.1，没有鉴权，请勿改成对外绑定。
-
-## 索引指纹与格式版本
-
-embedding 模型名、向量维度、chunking 参数共同构成索引指纹（`index.meta` 的
-`index_fingerprint`），另有 `INDEX_FORMAT_VERSION` 标记存储格式。fastembed 指纹使用
-完整模型 ID（如 `fastembed:BAAI/bge-small-zh-v1.5`）及 fastembed 模型清单中的真实维度，
-与 hashing 索引互不兼容、互不污染。用不匹配的 embedder 打开索引会**明确报错**；
-如需切换，请加 `--rebuild` 重建，绝不静默兼容——静默给出错误答案比报错糟糕得多。
-
-## 检索管线
-
-1. **召回**：查询向量与全部 chunk 向量算余弦相似度，取 top-k×4；
-2. **rerank**：叠加关键词重叠加分（权重 0.15），取最终 top-k；
-3. 命中 chunk 带回完整消息列表（发送者、时间、原文）供展示。
-
-## 开发与测试
+## Development and tests
 
 ```bash
-python -m unittest discover -s tests -v     # 与 CI 完全一致的跑法
+pip install -e ".[dev]"
+python -m unittest discover -s tests -v
 python -m ruff check .
 python -m ruff format --check .
 ```
 
-- 测试语料全是编造的（`tests/fixtures/`，小明/小红/摸鱼群风格），真实语料和它的
-  衍生物都不得入库。
-- `tests/fixtures/retrieval_gold.json` 是检索质量基线：改动 chunking / embedding /
-  召回 / rerank 任一环节，`test_retrieval_quality.py` 的 Recall@10 不得下降。
-- 基准：`python -m tools.benchmark --messages 100000 --queries 20`（编造数据）。
-  性能底线：CI 基准机（4 核 CPU）10 万条冷启动建索引 < 10 分钟，
-  单次检索 P95 < 300ms（指 fast 增强路径；纯标准库参考路径以功能正确为先）。
+- All committed fixtures are invented (`tests/fixtures/`, in the style of 小明 / 小红 / 摸鱼群).
+  Real chat exports and their derivatives do not belong in the repository.
+- `tests/fixtures/retrieval_gold.json` is the retrieval-quality baseline. Changes to chunking,
+  embeddings, recall, or reranking must not reduce Recall@10 in `test_retrieval_quality.py`.
+- To regenerate the demo from real model output, install FastEmbed and Pillow, then run
+  `python -m tools.make_demo_image`. The script uses only `tests/fixtures/sample_chat.json` and
+  writes its disposable index under the ignored `data/` directory.
 
-## 目录结构
+## Benchmarks
 
+Run the synthetic-data benchmark with:
+
+```bash
+python -m tools.benchmark --messages 100000 --queries 20
 ```
-chatscope/      核心包：parser / chunking / embedding / store / retrieval / cli / web
-tests/          测试与护栏（_bootstrap.py）+ 编造 fixtures
-tools/          make_fixture_data.py（编造数据生成器）、benchmark.py（基准）
+
+The project's performance budgets for its 4-core reference machine are:
+
+| Metric | Budget |
+| --- | ---: |
+| Cold index build, 100,000 synthetic messages | < 10 minutes |
+| Single-query latency, P95 | < 300 ms |
+
+The P95 target refers to the intended fast enhanced path; the pure standard-library reference path
+prioritizes functional correctness. Benchmark numbers are produced from synthetic data only.
+
+## Project layout
+
+```text
+chatscope/      Core package: parser / chunking / embedding / store / retrieval / CLI / Web
+tests/          Tests, privacy guardrails, and invented fixtures
+tools/          Synthetic-data generator, benchmark, and reproducible demo renderer
+docs/           Demo image generated from real FastEmbed CLI output
 ```
 
-## 参与开发
+## Contributing
 
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-安全漏洞请走私密渠道，见 [SECURITY.md](SECURITY.md)。
+See [CONTRIBUTING.md](CONTRIBUTING.md). For security issues, use the private reporting process in
+[SECURITY.md](SECURITY.md) rather than opening a public issue.
+
+## License
+
+ChatScope is released under the [MIT License](LICENSE). Copyright © 2026 katsoa-lunta.
