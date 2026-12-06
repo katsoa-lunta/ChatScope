@@ -28,6 +28,13 @@ class TestNetworkGuard(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             socket.create_connection(("127.0.0.1", 80), timeout=1)
 
+    def test_loopback_mock_context_still_blocks_remote(self):
+        with _bootstrap.loopback_only():
+            with self.assertRaises(RuntimeError):
+                socket.create_connection(("192.0.2.1", 80), timeout=1)
+            with self.assertRaises(RuntimeError):
+                socket.getaddrinfo("example.com", 80)
+
     def test_network_blocked_getaddrinfo(self):
         with self.assertRaises(RuntimeError):
             socket.getaddrinfo("example.com", 80)

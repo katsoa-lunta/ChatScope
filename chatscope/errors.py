@@ -11,6 +11,10 @@ class ParserError(ChatScopeError):
     """聊天导出文件解析失败（格式不对、缺字段等）。"""
 
 
+class ConnectorError(ChatScopeError):
+    """外部本地数据源连接、响应解析或隐私校验失败。"""
+
+
 class IndexFormatError(ChatScopeError):
     """索引格式版本不兼容：旧索引必须重建，不允许静默兼容。"""
 

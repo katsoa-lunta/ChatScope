@@ -1,6 +1,7 @@
 """命令行入口：建索引 / 查询。
 
     python -m chatscope.cli build --export 导出.json [--export 另一个.json]
+    python -m chatscope.cli ingest-chatlog --time 2024-01-01~2024-12-31
     python -m chatscope.cli query "周末爬山" --top-k 5
     python -m chatscope.cli --embedder fastembed build --export 导出.json
 
@@ -16,6 +17,7 @@ import time
 from pathlib import Path
 
 from .chunking import ChunkConfig, chunk_messages
+from .connectors.chatlog import DEFAULT_BASE_URL, ChatlogConnector
 from .embedding import create_embedder
 from .errors import ChatScopeError
 from .logredact import get_logger, redact
@@ -40,22 +42,13 @@ def _format_ts(ts: int) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
 
 
-def cmd_build(args) -> int:
+def _index_messages(messages, args) -> int:
+    """所有数据源共用同一条 chunking → embedding → 索引管线。"""
     chunk_config = ChunkConfig(
         time_window_seconds=args.time_window,
         max_messages=args.max_messages,
     )
     embedder = create_embedder(args.embedder, dim=args.dim)
-
-    messages = []
-    for export_path in args.export:
-        loaded = load_export(export_path)
-        logger.info("已读取导出文件（内容已脱敏）：%s", redact(str(export_path)))
-        messages.extend(loaded)
-    if not messages:
-        print("没有读到任何消息，请检查导出文件。", file=sys.stderr)
-        return 2
-
     chunks = chunk_messages(messages, chunk_config)
     vectors = embedder.embed([c.text for c in chunks])
     with IndexStore.create(_index_dir(args), embedder, chunk_config, rebuild=args.rebuild) as store:
@@ -64,6 +57,37 @@ def cmd_build(args) -> int:
         print(f"索引位置：{store.index_dir}")
         print(f"索引指纹：{store.meta['index_fingerprint']}")
     return 0
+
+
+def cmd_build(args) -> int:
+    messages = []
+    for export_path in args.export:
+        loaded = load_export(export_path)
+        logger.info("已读取导出文件（内容已脱敏）：%s", redact(str(export_path)))
+        messages.extend(loaded)
+    if not messages:
+        print("没有读到任何消息，请检查导出文件。", file=sys.stderr)
+        return 2
+    return _index_messages(messages, args)
+
+
+def cmd_ingest_chatlog(args) -> int:
+    connector = ChatlogConnector(
+        base_url=args.base_url,
+        time_range=args.time_range,
+        talker=args.talker,
+        page_size=args.page_size,
+        timeout=args.timeout,
+        request_interval=args.request_interval,
+        max_retries=args.max_retries,
+    )
+    # 先确认本地数据可拉取，再初始化 embedder，避免连接失败时白下载模型。
+    messages = connector.fetch_messages()
+    if not messages:
+        print("chatlog 没有返回消息，请检查 --time / --talker 筛选条件。", file=sys.stderr)
+        return 2
+    print(f"已从本机 chatlog 读取 {len(messages)} 条消息。")
+    return _index_messages(messages, args)
 
 
 def cmd_query(args) -> int:
@@ -85,6 +109,12 @@ def cmd_query(args) -> int:
     return 0
 
 
+def _add_index_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--time-window", type=int, default=1800, help="时间窗（秒），默认 1800")
+    parser.add_argument("--max-messages", type=int, default=20, help="单块最大消息数，默认 20")
+    parser.add_argument("--rebuild", action="store_true", help="覆盖已有索引")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chatscope",
@@ -102,10 +132,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_build = sub.add_parser("build", help="从导出 JSON 建索引")
     p_build.add_argument("--export", action="append", required=True, help="导出 JSON，可传多次")
-    p_build.add_argument("--time-window", type=int, default=1800, help="时间窗（秒），默认 1800")
-    p_build.add_argument("--max-messages", type=int, default=20, help="单块最大消息数，默认 20")
-    p_build.add_argument("--rebuild", action="store_true", help="覆盖已有索引")
+    _add_index_arguments(p_build)
     p_build.set_defaults(func=cmd_build)
+
+    p_ingest = sub.add_parser("ingest-chatlog", help="从本机 chatlog HTTP 服务拉取并建索引")
+    p_ingest.add_argument("--base-url", default=DEFAULT_BASE_URL, help="回环服务地址")
+    p_ingest.add_argument(
+        "--time",
+        dest="time_range",
+        help="时间筛选：YYYY-MM-DD 或 YYYY-MM-DD~YYYY-MM-DD",
+    )
+    p_ingest.add_argument("--talker", help="聊天对象 ID、备注名或昵称")
+    p_ingest.add_argument("--page-size", type=int, default=100, help="每页消息数，默认 100")
+    p_ingest.add_argument("--timeout", type=float, default=10.0, help="单次请求超时秒数")
+    p_ingest.add_argument(
+        "--request-interval", type=float, default=0.1, help="分页请求间隔秒数，默认 0.1"
+    )
+    p_ingest.add_argument("--max-retries", type=int, default=2, help="限流/临时错误重试次数")
+    _add_index_arguments(p_ingest)
+    p_ingest.set_defaults(func=cmd_ingest_chatlog)
 
     p_query = sub.add_parser("query", help="语义搜索")
     p_query.add_argument("query", help="自然语言查询")

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import sys
@@ -28,6 +29,10 @@ _GUARD_MESSAGE = (
     "ChatScope 测试护栏：默认禁止一切真实网络调用。"
     "如确需联网评测，显式设 CHATSCOPE_TESTS_ALLOW_NETWORK=1 并在 PR 里说明原因。"
 )
+_LOOPBACK_GUARD_MESSAGE = "ChatScope 回环测试护栏：只允许 127.0.0.1 / localhost"
+_REAL_SOCKET = socket.socket
+_REAL_CREATE_CONNECTION = socket.create_connection
+_REAL_GETADDRINFO = socket.getaddrinfo
 
 
 def _blocked(*args, **kwargs):
@@ -37,6 +42,56 @@ def _blocked(*args, **kwargs):
 class _BlockedSocket:
     def __init__(self, *args, **kwargs):
         raise RuntimeError(_GUARD_MESSAGE)
+
+
+def _require_loopback(host) -> None:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", errors="ignore")
+    if host not in {"127.0.0.1", "localhost"}:
+        raise RuntimeError(_LOOPBACK_GUARD_MESSAGE)
+
+
+class _LoopbackSocket(_REAL_SOCKET):  # type: ignore[valid-type,misc]
+    """真实 socket 的测试专用子类，bind/connect 均 fail closed。"""
+
+    def bind(self, address, *args, **kwargs):
+        _require_loopback(address[0])
+        return super().bind(address, *args, **kwargs)
+
+    def connect(self, address, *args, **kwargs):
+        _require_loopback(address[0])
+        return super().connect(address, *args, **kwargs)
+
+    def connect_ex(self, address, *args, **kwargs):
+        _require_loopback(address[0])
+        return super().connect_ex(address, *args, **kwargs)
+
+
+def _loopback_create_connection(address, *args, **kwargs):
+    _require_loopback(address[0])
+    return _REAL_CREATE_CONNECTION(address, *args, **kwargs)
+
+
+def _loopback_getaddrinfo(host, port, *args, **kwargs):
+    _require_loopback(host)
+    return _REAL_GETADDRINFO(host, port, *args, **kwargs)
+
+
+@contextlib.contextmanager
+def loopback_only():
+    """为 http.server mock 开启最小回环网络；离开上下文后恢复完全禁网。"""
+    if _NETWORK_ALLOWED:
+        yield
+        return
+    socket.socket = _LoopbackSocket  # type: ignore[assignment,misc]
+    socket.create_connection = _loopback_create_connection  # type: ignore[assignment]
+    socket.getaddrinfo = _loopback_getaddrinfo  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        socket.socket = _BlockedSocket  # type: ignore[assignment,misc]
+        socket.create_connection = _blocked  # type: ignore[assignment]
+        socket.getaddrinfo = _blocked  # type: ignore[assignment]
 
 
 if not _NETWORK_ALLOWED:

@@ -42,6 +42,7 @@ related Chinese messages, even without literal keyword overlap. Reproduce the im
   return complete source messages with every hit.
 - **Hybrid ranking:** cosine-similarity recall followed by a keyword-overlap reranker.
 - **A minimal local Web UI:** binds only to `127.0.0.1`.
+- **Chatlog integration:** ingest messages from chatlog's loopback HTTP API with date and talker filters.
 - **Fail-closed index compatibility:** model, dimension, and chunking fingerprints prevent silently
   querying an index with the wrong embedder.
 - **Privacy guardrails in tests:** real network calls are blocked by default, and logs redact message
@@ -103,6 +104,59 @@ cached under `~/.cache/chatscope/models/` and can be used offline afterwards. If
 access is restricted, set `HF_ENDPOINT=https://hf-mirror.com` and retry. The download fetches model
 weights only; chat text and queries are never sent to a model service.
 
+## Chatlog integration
+
+ChatScope can ingest messages from a locally running [chatlog](https://github.com/sjzar/chatlog)
+service. The flow is deliberately small:
+
+```text
+chatlog server (loopback HTTP) → chatscope ingest-chatlog → chunk + embed + SQLite → chatscope query / web
+```
+
+1. Use your existing chatlog installation to complete its own WeChat data preparation, then start its
+   HTTP API. The documented command is **`chatlog server`** (not `serve`); its default address is
+   `http://127.0.0.1:5030`.
+2. Pull messages and build the normal ChatScope index:
+
+   ```bash
+   # Uses the default hashing embedder and http://127.0.0.1:5030.
+   chatscope ingest-chatlog
+
+   # Add --rebuild when intentionally replacing an existing index.
+   chatscope --embedder fastembed ingest-chatlog --rebuild
+   chatscope --embedder fastembed query "that weekend hiking trip" --top-k 5
+   ```
+
+3. Optionally narrow the server-side query and tune local requests:
+
+   ```bash
+   chatscope ingest-chatlog --base-url http://127.0.0.1:5030 \
+     --time 2024-01-01~2024-12-31 --talker wxid_example \
+     --page-size 100 --request-interval 0.1 --rebuild
+   ```
+
+`--time` also accepts a single `YYYY-MM-DD` date. `--time-window`, `--max-messages`, `--data-dir`,
+`--embedder`, and `--rebuild` behave exactly as they do for `chatscope build`.
+
+### Compatibility and privacy boundaries
+
+- **Target API:** chatlog **v0.0.30**, `GET /api/v1/chatlog`, with `time`, `talker`, `limit`, `offset`,
+  and `format=json`. The expected response is a JSON array; `{"messages": [...]}` is also accepted
+  defensively. Pagination stops on a short or empty page. HTTP 429 and transient 5xx responses honor
+  `Retry-After` or use bounded retries.
+- **Field mapping:** `seq` (or `id`) → message ID; `talker` → conversation ID; `talkerName` →
+  conversation name; `senderName` (falling back to `sender`) → sender; `time` → Unix timestamp;
+  `content` → searchable text. ISO-8601 timestamps are expected; numeric seconds/milliseconds are
+  accepted as a fallback. Media attachment bytes are never requested.
+- **Loopback only:** the base URL must be `http://127.0.0.1` or `http://localhost`. `localhost` is
+  normalized to numeric `127.0.0.1`; remote hosts, non-HTTP schemes, proxies, credentials, and HTTP
+  redirects are rejected. This prevents chat content from being sent to a non-loopback endpoint.
+- **Verification scope:** v0.3.0 is tested against a real loopback `http.server` mock using invented
+  小明/小红 messages, not against a real chatlog/WeChat installation. The upstream chatlog repository
+  now contains only a removal notice dated 2025-10-20; the API assumptions above are based on its
+  [archived v0.0.30 package documentation](https://pkg.go.dev/github.com/sjzar/chatlog@v0.0.30).
+  Review that notice and your local version before use.
+
 ## Export format
 
 Each JSON file represents one conversation:
@@ -125,8 +179,9 @@ multiple `--export` arguments to index several conversations.
   FastEmbed's explicitly documented first-run model download retrieves weights only; inference on
   both messages and queries happens locally.
 - **Network-disabled tests:** `tests/_bootstrap.py` blocks real network calls by default, even when
-  API keys are present. The real FastEmbed integration test runs only after explicitly setting
-  `CHATSCOPE_TESTS_ALLOW_NETWORK=1`; otherwise it is skipped.
+  API keys are present. The scoped `loopback_only()` test context permits only `127.0.0.1` /
+  `localhost` for the chatlog mock; remote hosts remain blocked. The real FastEmbed integration test
+  runs only after explicitly setting `CHATSCOPE_TESTS_ALLOW_NETWORK=1`; otherwise it is skipped.
 - **Treat indexes as sensitive data.** Embeddings may reveal fragments of source text. `index/`,
   `*.db`, `*.vec`, `logs/`, and `.env` are covered by `.gitignore` and must never be committed.
 - **Redacted logs:** logs retain corpus lengths and hash fingerprints rather than raw message text
@@ -156,6 +211,8 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
+- The default offline suite contains 78 tests: 77 pass and the explicit real-model network test is
+  skipped unless opted in. No API keys or external services are required.
 - All committed fixtures are invented (`tests/fixtures/`, in the style of 小明 / 小红 / 摸鱼群).
   Real chat exports and their derivatives do not belong in the repository.
 - `tests/fixtures/retrieval_gold.json` is the retrieval-quality baseline. Changes to chunking,
@@ -185,8 +242,8 @@ prioritizes functional correctness. Benchmark numbers are produced from syntheti
 ## Project layout
 
 ```text
-chatscope/      Core package: parser / chunking / embedding / store / retrieval / CLI / Web
-tests/          Tests, privacy guardrails, and invented fixtures
+chatscope/      Core package: parser / connectors / chunking / embedding / store / retrieval / CLI / Web
+tests/          Tests, loopback chatlog mock, privacy guardrails, and invented fixtures
 tools/          Synthetic-data generator, benchmark, and reproducible demo renderer
 docs/           Demo image generated from real FastEmbed CLI output
 ```

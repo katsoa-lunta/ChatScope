@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chatscope"
-version = "0.2.0"
+version = "0.3.0"
 description = "ChatScope：聊天记录语义搜索（单机自用的本地工具）"
 readme = "README.md"
 requires-python = ">=3.10"

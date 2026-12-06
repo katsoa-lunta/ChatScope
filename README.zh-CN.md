@@ -69,12 +69,63 @@ fastembed 首次真正计算向量时会联网下载模型到 `~/.cache/chatscop
 使用；如果 Hugging Face 直连受限，可设置 `HF_ENDPOINT=https://hf-mirror.com` 后重试。
 模型下载只获取权重，聊天语料和查询文本都在本机推理，不会随下载请求上传。
 
+## Chatlog 集成
+
+可以从本机运行的 [chatlog](https://github.com/sjzar/chatlog) HTTP 服务直接拉取消息，复用
+ChatScope 现有的语义索引管线：
+
+```text
+chatlog server（回环 HTTP）→ chatscope ingest-chatlog → 分块 + embedding + SQLite → chatscope query / web
+```
+
+1. 使用你已有的 chatlog 安装完成它自己的微信数据准备，再启动 HTTP API。文档中的命令是
+   **`chatlog server`**（不是 `serve`），默认地址为 `http://127.0.0.1:5030`。
+2. 拉取消息并建索引：
+
+   ```bash
+   # 使用默认 hashing embedder 和 http://127.0.0.1:5030
+   chatscope ingest-chatlog
+
+   # 明确替换已有索引时加 --rebuild
+   chatscope --embedder fastembed ingest-chatlog --rebuild
+   chatscope --embedder fastembed query "周末一起去爬山的那次" --top-k 5
+   ```
+
+3. 可选：在服务端筛选日期和聊天对象，并调整本地分页请求：
+
+   ```bash
+   chatscope ingest-chatlog --base-url http://127.0.0.1:5030 \
+     --time 2024-01-01~2024-12-31 --talker wxid_example \
+     --page-size 100 --request-interval 0.1 --rebuild
+   ```
+
+`--time` 也接受单个 `YYYY-MM-DD`。`--time-window`、`--max-messages`、`--data-dir`、
+`--embedder` 和 `--rebuild` 的行为与 `chatscope build` 完全一致。
+
+### 接口假设与隐私边界
+
+- **适配版本**：chatlog **v0.0.30** 的 `GET /api/v1/chatlog`，参数为 `time`、`talker`、
+  `limit`、`offset`、`format=json`。预期响应是 JSON 数组，同时防御性接受
+  `{"messages": [...]}`。遇到短页或空页停止分页；HTTP 429 和临时 5xx 遵循
+  `Retry-After` 或进行有限重试。
+- **字段映射**：`seq`（或 `id`）→ 消息 ID；`talker` → 会话 ID；`talkerName` → 会话名；
+  `senderName`（缺失时回退到 `sender`）→ 发送者；`time` → Unix 时间戳；`content` →
+  可搜索文本。预期 ISO-8601 时间，兼容数字秒/毫秒时间戳；不会请求媒体附件字节。
+- **仅回环**：`base_url` 只接受 `http://127.0.0.1` / `http://localhost`，且会把
+  `localhost` 归一化为数字 `127.0.0.1`；远程主机、非 HTTP scheme、代理、URL 凭据和
+  HTTP 重定向均被拒绝，避免聊天内容被发送到非回环端点。
+- **验证范围**：v0.3.0 使用真实回环 `http.server` mock 和编造的小明/小红消息测试，
+  **未与真实 chatlog / 微信安装联调**。chatlog 上游仓库目前只保留 2025-10-20 的项目移除
+  通知；上述接口假设来自其 [v0.0.30 历史包文档](https://pkg.go.dev/github.com/sjzar/chatlog@v0.0.30)。
+  使用前请阅读该通知并核对你本地的 chatlog 版本。
+
 ## 隐私说明（与实现一致）
 
 - **语料不出本机**：默认 hashing 实现不发起任何网络请求；fastembed 首次使用会联网
   下载模型，这是明确的联网行为，但只下载模型权重，聊天语料与查询文本仍只在本机处理，
-  不上传到模型服务。测试护栏（`tests/_bootstrap.py`）默认无条件禁止一切真实网络调用，
-  即使环境里配了 Key。真实 fastembed 集成测试也必须显式设
+  不上传到模型服务。测试护栏（`tests/_bootstrap.py`）默认无条件禁止真实外部网络调用，
+  即使环境里配了 Key；chatlog mock 通过显式 `loopback_only()` 上下文仅放行
+  `127.0.0.1` / `localhost`，远程地址仍被拒绝。真实 fastembed 集成测试必须显式设
   `CHATSCOPE_TESTS_ALLOW_NETWORK=1` 才会运行，否则跳过。
 - **索引视同语料**：embedding 可以部分反推原文片段，`index/`、`*.db`、`*.vec`、
   `logs/`、`.env` 均已被 `.gitignore` 覆盖，视同语料衍生物，一律不入库。
@@ -104,6 +155,8 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
+- 默认离线套件共 78 项：77 项通过，1 个真实模型联网测试在未显式 opt-in 时跳过；
+  不需要 API Key 或外部服务。
 - 测试语料全是编造的（`tests/fixtures/`，小明/小红/摸鱼群风格），真实语料和它的
   衍生物都不得入库。
 - `tests/fixtures/retrieval_gold.json` 是检索质量基线：改动 chunking / embedding /
@@ -115,8 +168,8 @@ python -m ruff format --check .
 ## 目录结构
 
 ```
-chatscope/      核心包：parser / chunking / embedding / store / retrieval / cli / web
-tests/          测试与护栏（_bootstrap.py）+ 编造 fixtures
+chatscope/      核心包：parser / connectors / chunking / embedding / store / retrieval / cli / web
+tests/          测试、回环 chatlog mock、护栏（_bootstrap.py）+ 编造 fixtures
 tools/          make_fixture_data.py（编造数据生成器）、benchmark.py（基准）
 ```
 

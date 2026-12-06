@@ -2,6 +2,23 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- 新增 `chatscope/connectors/chatlog.py`：对接 chatlog v0.0.30 文档中的 `GET /api/v1/chatlog`，支持 `base_url`、日期/日期范围、`talker`、`limit/offset` 分页。
+- 新增 `chatscope ingest-chatlog` 子命令，chatlog 消息复用现有 chunking → embedding → SQLite 索引管线。
+- 新增真实回环 `http.server` mock 测试：字段映射、过滤参数、分页、请求间隔、429 重试、连接失败、非法响应、重定向拒绝及端到端 CLI 索引搜索。
+
+### Privacy
+- connector 只接受 `http://127.0.0.1` / `http://localhost`，并将 `localhost` 归一化为数字回环地址；拒绝远程地址、非 HTTP scheme、凭据与非根路径。
+- 禁用环境代理和 HTTP 重定向，避免本地聊天内容被转发到非回环地址。
+- 测试禁网护栏新增显式 `loopback_only()` 上下文，仅为 mock 放行回环 socket，远程地址仍然 fail closed。
+
+### Compatibility notes
+- 按 chatlog v0.0.30 文档与示例适配：响应假设为 JSON 数组（另接受 `{"messages": [...]}` 包装），消息字段为 `seq/time/talker/talkerName/sender/senderName/isSelf/content`。
+- chatlog 上游仓库已于 2025-10-20 移除内容；本版本只做了回环 mock 验证，未与真实 chatlog 服务联调。
+- 默认离线测试 78 项全部通过检查（77 passed，1 个真实 FastEmbed 联网集成测试按设计 skipped）；`ruff check` / `ruff format --check` 通过。
+
 ## [0.2.0] - 未发布
 
 ### 新增
