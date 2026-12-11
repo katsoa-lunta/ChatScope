@@ -48,7 +48,7 @@ def _index_messages(messages, args) -> int:
         time_window_seconds=args.time_window,
         max_messages=args.max_messages,
     )
-    embedder = create_embedder(args.embedder, dim=args.dim)
+    embedder = create_embedder(args.embedder, dim=args.dim, model=args.model)
     chunks = chunk_messages(messages, chunk_config)
     vectors = embedder.embed([c.text for c in chunks])
     with IndexStore.create(_index_dir(args), embedder, chunk_config, rebuild=args.rebuild) as store:
@@ -91,7 +91,7 @@ def cmd_ingest_chatlog(args) -> int:
 
 
 def cmd_query(args) -> int:
-    embedder = create_embedder(args.embedder, dim=args.dim)
+    embedder = create_embedder(args.embedder, dim=args.dim, model=args.model)
     try:
         with IndexStore.open(_index_dir(args), embedder) as store:
             hits = search(store, embedder, args.query, top_k=args.top_k, rerank=not args.no_rerank)
@@ -128,6 +128,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="embedding 实现（默认 hashing，离线零依赖；fastembed 需安装 .[fast]）",
     )
     parser.add_argument("--dim", type=int, default=384, help="哈希 embedding 维度（默认 384）")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="fastembed 模型名（默认 BAAI/bge-small-zh-v1.5；更换后需 --rebuild 重建索引）",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_build = sub.add_parser("build", help="从导出 JSON 建索引")

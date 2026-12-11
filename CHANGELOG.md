@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.0] - 2026-12-11
+
+### Added
+- CLI 新增 `--model` 全局参数：fastembed 路径下可指定当前 fastembed 版本支持的任意模型（默认仍为 `BAAI/bge-small-zh-v1.5`）。更换模型会改变索引指纹，需配合 `--rebuild` 重建索引。
+
+### Removed
+- 移除与「通用聊天记录导出文件的语义搜索」核心定位不符的实验性数据源适配代码，收敛项目边界；标准 `build --export` / `ingest-chatlog` / `query` 流程不受影响。
+
+### Verified
+- 离线套件 78 项：77 项通过，1 个真实模型联网测试按默认设置跳过（Python 3.12 / 3.14 各跑一遍）。
+- `python -S` 纯标准库路径 build / query 冒烟通过。
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

@@ -10,7 +10,7 @@ fastembed 增强路径也只在首次运行时把模型下载到本机缓存，�
 
 ```bash
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e .
 ```
 
 - 最低支持 Python 3.10（开发机用的是 3.14，CI 跑 3.10 / 3.12 / 3.13）。
@@ -78,7 +78,7 @@ ChatScope 现有的语义索引管线：
 chatlog server（回环 HTTP）→ chatscope ingest-chatlog → 分块 + embedding + SQLite → chatscope query / web
 ```
 
-1. 使用你已有的 chatlog 安装完成它自己的微信数据准备，再启动 HTTP API。文档中的命令是
+1. 使用你已有的 chatlog 安装完成它自己的数据准备，再启动 HTTP API。文档中的命令是
    **`chatlog server`**（不是 `serve`），默认地址为 `http://127.0.0.1:5030`。
 2. 拉取消息并建索引：
 
@@ -115,7 +115,7 @@ chatlog server（回环 HTTP）→ chatscope ingest-chatlog → 分块 + embeddi
   `localhost` 归一化为数字 `127.0.0.1`；远程主机、非 HTTP scheme、代理、URL 凭据和
   HTTP 重定向均被拒绝，避免聊天内容被发送到非回环端点。
 - **验证范围**：v0.3.0 使用真实回环 `http.server` mock 和编造的小明/小红消息测试，
-  **未与真实 chatlog / 微信安装联调**。chatlog 上游仓库目前只保留 2025-10-20 的项目移除
+  **未与真实 chatlog 安装联调**。chatlog 上游仓库目前只保留 2025-10-20 的项目移除
   通知；上述接口假设来自其 [v0.0.30 历史包文档](https://pkg.go.dev/github.com/sjzar/chatlog@v0.0.30)。
   使用前请阅读该通知并核对你本地的 chatlog 版本。
 
@@ -150,6 +150,7 @@ embedding 模型名、向量维度、chunking 参数共同构成索引指纹（`
 ## 开发与测试
 
 ```bash
+pip install -e ".[dev]"
 python -m unittest discover -s tests -v     # 与 CI 完全一致的跑法
 python -m ruff check .
 python -m ruff format --check .
@@ -168,9 +169,9 @@ python -m ruff format --check .
 ## 目录结构
 
 ```
-chatscope/      核心包：parser / connectors / chunking / embedding / store / retrieval / cli / web
-tests/          测试、回环 chatlog mock、护栏（_bootstrap.py）+ 编造 fixtures
-tools/          make_fixture_data.py（编造数据生成器）、benchmark.py（基准）
+chatscope/         核心包：parser / connectors / chunking / embedding / store / retrieval / cli / web
+tests/             测试、回环 chatlog mock、护栏（_bootstrap.py）+ 编造 fixtures
+tools/             make_fixture_data.py（编造数据生成器）、benchmark.py（基准）
 ```
 
 ## 参与开发

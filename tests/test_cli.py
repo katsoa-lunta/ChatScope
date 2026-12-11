@@ -80,7 +80,7 @@ class TestCli(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 0)
-        factory.assert_called_once_with("fastembed", dim=384)
+        factory.assert_called_once_with("fastembed", dim=384, model=None)
 
 
 if __name__ == "__main__":

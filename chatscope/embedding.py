@@ -156,14 +156,14 @@ def create_embedder(
     kind: str = "hashing",
     *,
     dim: int = DEFAULT_DIM,
-    model: str = DEFAULT_FASTEMBED_MODEL,
+    model: str | None = None,
     cache_dir: str | Path | None = None,
 ) -> HashingEmbedder | FastembedEmbedder:
     """按用户选择创建 embedder；默认路径不导入任何可选依赖。"""
     if kind == "hashing":
         return HashingEmbedder(dim=dim)
     if kind == "fastembed":
-        return FastembedEmbedder(model=model, cache_dir=cache_dir)
+        return FastembedEmbedder(model=model or DEFAULT_FASTEMBED_MODEL, cache_dir=cache_dir)
     raise ValueError(f"未知 embedder：{kind!r}")
 
 

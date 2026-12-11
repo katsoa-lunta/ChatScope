@@ -113,7 +113,7 @@ service. The flow is deliberately small:
 chatlog server (loopback HTTP) → chatscope ingest-chatlog → chunk + embed + SQLite → chatscope query / web
 ```
 
-1. Use your existing chatlog installation to complete its own WeChat data preparation, then start its
+1. Use your existing chatlog installation to complete its own data preparation, then start its
    HTTP API. The documented command is **`chatlog server`** (not `serve`); its default address is
    `http://127.0.0.1:5030`.
 2. Pull messages and build the normal ChatScope index:
@@ -152,7 +152,7 @@ chatlog server (loopback HTTP) → chatscope ingest-chatlog → chunk + embed + 
   normalized to numeric `127.0.0.1`; remote hosts, non-HTTP schemes, proxies, credentials, and HTTP
   redirects are rejected. This prevents chat content from being sent to a non-loopback endpoint.
 - **Verification scope:** v0.3.0 is tested against a real loopback `http.server` mock using invented
-  小明/小红 messages, not against a real chatlog/WeChat installation. The upstream chatlog repository
+  小明/小红 messages, not against a real chatlog installation. The upstream chatlog repository
   now contains only a removal notice dated 2025-10-20; the API assumptions above are based on its
   [archived v0.0.30 package documentation](https://pkg.go.dev/github.com/sjzar/chatlog@v0.0.30).
   Review that notice and your local version before use.
@@ -242,10 +242,10 @@ prioritizes functional correctness. Benchmark numbers are produced from syntheti
 ## Project layout
 
 ```text
-chatscope/      Core package: parser / connectors / chunking / embedding / store / retrieval / CLI / Web
-tests/          Tests, loopback chatlog mock, privacy guardrails, and invented fixtures
-tools/          Synthetic-data generator, benchmark, and reproducible demo renderer
-docs/           Demo image generated from real FastEmbed CLI output
+chatscope/         Core package: parser / connectors / chunking / embedding / store / retrieval / CLI / Web
+tests/             Tests, loopback chatlog mock, privacy guardrails, and invented fixtures
+tools/             Synthetic-data generator, benchmark, and reproducible demo renderer
+docs/              Demo image generated from real FastEmbed CLI output
 ```
 
 ## Contributing
