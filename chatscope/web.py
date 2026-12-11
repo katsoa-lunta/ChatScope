@@ -116,13 +116,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="查询所用 embedding，必须与建索引时一致（默认 hashing）",
     )
     parser.add_argument("--dim", type=int, default=384, help="哈希 embedding 维度（默认 384）")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="fastembed 模型名（默认 BAAI/bge-small-zh-v1.5；必须与建索引时一致）",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        embedder = create_embedder(args.embedder, dim=args.dim)
+        embedder = create_embedder(args.embedder, dim=args.dim, model=args.model)
     except ChatScopeError as exc:
         print(f"出错：{exc}", file=sys.stderr)
         return 2

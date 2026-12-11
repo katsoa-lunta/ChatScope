@@ -23,7 +23,7 @@ class TestWebEmbedderSelection(unittest.TestCase):
             code = main(["--embedder", "fastembed", "--port", "8765"])
 
         self.assertEqual(code, 0)
-        factory.assert_called_once_with("fastembed", dim=384)
+        factory.assert_called_once_with("fastembed", dim=384, model=None)
         server_type.return_value.serve_forever.assert_called_once_with()
         server_type.return_value.server_close.assert_called_once_with()
 
